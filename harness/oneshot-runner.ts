@@ -84,6 +84,14 @@ const MCP_MAPPINGS: Record<string, MCPToolMapping> = {
       topic: scenario.agent_prompt,
     }),
   },
+  'nudox': {
+    serverName: 'nudox',
+    toolName: 'search',
+    buildParams: (scenario, packageId, registry, context7Id, deepconId) => ({
+      query: scenario.agent_prompt,
+      packages: [`${registry === 'py_pi' ? 'pypi' : (registry || 'npm')}:${packageId}`],
+    }),
+  },
 };
 
 /**

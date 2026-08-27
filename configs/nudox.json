@@ -1,0 +1,13 @@
+{
+  "config_name": "nudox",
+  "description": "Claude Code + NuDox MCP (streamable HTTP)",
+  "mcp_servers": {
+    "nudox": {
+      "type": "http",
+      "url": "${NUDOX_URL}",
+      "headers": {
+        "Authorization": "Bearer ${NUDOX_TOKEN}"
+      }
+    }
+  }
+}

@@ -110,6 +110,7 @@ Multi-model evaluation (GPT-5, Grok-4, Deepseek-v3.2) across 20 AI framework int
 | **NIA** | 11 |
 | **Exa** | 5 |
 | **Baseline (Claude Sonnet 4.5)** | 0 |
+| **NuDox** | N/A — config added, not scorable in this build; see [NuDox: Config Added, Not Yet Scored](#nudox-config-added-not-yet-scored) |
 
 **Key Finding**: Deepcon provides the most effective documentation context for AI framework integration tasks, with 90% success rate.
 
@@ -135,6 +136,77 @@ Based on recent benchmark runs across 20 scenarios:
 ![Efficiency Scatter](visualizations/efficiency_scatter.png)
 
 The efficiency chart above shows the relationship between accuracy and token usage. Deepcon stands out in the ideal quadrant (high accuracy, low tokens), demonstrating superior context quality and efficiency.
+
+### NuDox: Config Added, Not Yet Scored
+
+A `nudox` config (`configs/nudox.json`) and harness support for it were added
+on the `add-nudox-config` branch, but no pass-rate number is reported here —
+two build-environment gaps in the local NuDox instance used to test this
+made every scenario unscorable, and reporting a number anyway (0/20 or
+otherwise) would misrepresent a build limitation as a NuDox capability
+finding. Both are documented in detail so the run can be repeated once
+they're resolved.
+
+**What was built (harness changes, working):**
+- Real streamable-HTTP MCP transport (`StreamableHTTPClientTransport`) was
+  added to `harness/mcp-client.ts` and `harness/types.ts` — NuDox runs a
+  long-lived HTTP server, not stdio like the other configs. This is a real
+  transport implementation, not a stdio→HTTP shim.
+- `harness/oneshot-runner.ts` got a new `MCP_MAPPINGS['nudox']` entry
+  calling NuDox's `search` tool.
+- Verified mechanically: with the HTTP transport wired up and
+  `openrouter-sdk@1.0.9` pre-indexed into NuDox (1,640 symbols), a live
+  single-scenario run (`openrouter-sdk:auto-router-stream`, oneshot mode)
+  connected, called `search`, and got a real (non-error) response back —
+  the transport and tool-call plumbing work end-to-end.
+
+**Gap 1 — Python producer not registered (blocks 16/20 scenarios).**
+Re-verified live in this session: `index` on `pkg:pypi/six@1.16.0` fails
+with *"this build has no Python producer registered, so it cannot be
+turned into documentation."* `agno`, `autogen`, `langgraph`, and
+`openai-agents` are all pypi packages, so those 16 scenarios can't be
+indexed into NuDox at all in this build — a known, pre-existing
+environment gap, not a NuDox design limitation.
+
+**Gap 2 — semantic search index stuck "building" (blocks the remaining
+4/20).** The `openrouter-sdk` family is npm/TypeScript, so it doesn't hit
+Gap 1 — it was successfully pre-indexed. But NuDox's `search` tool matches
+by exact/prefix symbol name; it explicitly documents itself as "not
+full-text over documentation," with a semantic ranker meant to bridge
+natural-language queries to symbols. In this session, that semantic ranker
+never left `~sem:building(0/1)`, minutes after indexing and across repeated
+retries. Concretely:
+- `search(query: "stream", packages: ["npm:openrouter-sdk"])` → 10 correct
+  hits (`streamChatCompletions` across every provider).
+- `search(query: "streaming model routing", ...)` → 0 hits.
+- `search(query: <the full scenario prompt, same shape every other config
+  gets>, ...)` → 0 hits.
+
+The oneshot harness sends every config the same thing: the full
+natural-language `scenario.agent_prompt` as the query. That's exactly the
+shape Context7/NIA/Deepcon are built for and exactly the shape NuDox's
+symbol matcher isn't — and the semantic component that's supposed to close
+that gap wasn't initialized in this build/session. Running the batch as-is
+would score NuDox on a component that wasn't available, not on retrieval
+quality, so no per-scenario Completeness/Relevance/Overall/Confidence
+numbers are reported for the `openrouter-sdk` family either.
+
+**To re-run once these are resolved:** `npx tsx harness/cli.ts --package
+<name> --mode oneshot --config nudox`, after pre-indexing the target
+package(s) into NuDox and setting `NUDOX_URL`/`NUDOX_TOKEN` fresh from the
+local NuDox instance (see `.env.example`).
+
+**Graphify.** `yasinyaman/graphify-mcp` was deliberately left out of this
+pass, not overlooked — it has no package/dependency indexing (local-repo
+tree-sitter analysis only), which makes these "build a new app against an
+external framework's docs" scenarios a poor fit for it. A future pass may
+add it with that caveat attached.
+
+**Reminder:** this benchmark track (oneshot mode, single tool call, 3
+LLM-judge scoring) is intentionally fast/cheap/directional. It does not
+test — and isn't meant to test — NuDox's version-awareness or
+hallucination-reduction against compiler-derived ground truth. That's a
+separate, from-scratch benchmark track running in parallel.
 
 ### View Full Results
 

@@ -37,7 +37,7 @@ program
   .option('--scenario <id>', 'Single scenario ID to run (format: package:scenario)')
   .option('--scenarios <ids>', 'Comma-separated scenario IDs to run')
   .option('--mode <type>', 'Execution mode: oneshot or agent (default: agent)', 'agent')
-  .option('--config <name>', 'Configuration to use (baseline, context7, nia, deepcon)')
+  .option('--config <name>', 'Configuration to use (baseline, context7, nia, deepcon, exa, nudox)')
   .option('--all-configs', 'Run with all available configurations')
   .option('--all-packages', 'Run all packages')
   .option('--run-id <id>', 'Unique identifier for this run (required)', generateRunId())

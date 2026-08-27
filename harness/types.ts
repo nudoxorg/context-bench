@@ -76,11 +76,19 @@ export interface MCPConfig {
   mcp_servers: Record<string, MCPServerConfig>;
 }
 
-export interface MCPServerConfig {
+export interface StdioMCPServerConfig {
   command: string;
   args: string[];
   env?: Record<string, string>;
 }
+
+export interface HttpMCPServerConfig {
+  type: 'http';
+  url: string;
+  headers?: Record<string, string>;
+}
+
+export type MCPServerConfig = StdioMCPServerConfig | HttpMCPServerConfig;
 
 export interface ValidationResult {
   pass: boolean;

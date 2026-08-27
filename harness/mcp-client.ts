@@ -10,6 +10,7 @@
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { MCPServerConfig } from './types.js';
 
 export interface MCPToolCall {
@@ -27,7 +28,7 @@ export interface MCPToolResult {
  */
 export class SimpleMCPClient {
   private client: Client;
-  private transport: StdioClientTransport | null = null;
+  private transport: StdioClientTransport | StreamableHTTPClientTransport | null = null;
   private config: MCPServerConfig;
   private connected: boolean = false;
 
@@ -56,23 +57,30 @@ export class SimpleMCPClient {
       return;
     }
 
-    // Resolve environment variables in config
-    const resolvedEnv: Record<string, string> = {};
-    if (this.config.env) {
-      for (const [key, value] of Object.entries(this.config.env)) {
-        resolvedEnv[key] = this.resolveEnvVar(value);
+    if ('type' in this.config) {
+      // Create streamable HTTP transport
+      this.transport = new StreamableHTTPClientTransport(new URL(this.config.url), {
+        requestInit: this.config.headers ? { headers: this.config.headers } : undefined,
+      });
+    } else {
+      // Resolve environment variables in config
+      const resolvedEnv: Record<string, string> = {};
+      if (this.config.env) {
+        for (const [key, value] of Object.entries(this.config.env)) {
+          resolvedEnv[key] = this.resolveEnvVar(value);
+        }
       }
-    }
 
-    // Create stdio transport
-    this.transport = new StdioClientTransport({
-      command: this.config.command,
-      args: this.config.args,
-      env: {
-        ...process.env as Record<string, string>,
-        ...resolvedEnv,
-      } as Record<string, string>,
-    });
+      // Create stdio transport
+      this.transport = new StdioClientTransport({
+        command: this.config.command,
+        args: this.config.args,
+        env: {
+          ...process.env as Record<string, string>,
+          ...resolvedEnv,
+        } as Record<string, string>,
+      });
+    }
 
     // Connect client to transport
     await this.client.connect(this.transport);
