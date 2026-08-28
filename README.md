@@ -110,7 +110,7 @@ Multi-model evaluation (GPT-5, Grok-4, Deepseek-v3.2) across 20 AI framework int
 | **NIA** | 11 |
 | **Exa** | 5 |
 | **Baseline (Claude Sonnet 4.5)** | 0 |
-| **NuDox** | N/A — config added, not scorable in this build; see [NuDox: Config Added, Not Yet Scored](#nudox-config-added-not-yet-scored) |
+| **NuDox** | 0 / 4 scored (`openrouter-sdk` only) — 16/20 N/A, not an apples-to-apples number; see [NuDox Results](#nudox-results) |
 
 **Key Finding**: Deepcon provides the most effective documentation context for AI framework integration tasks, with 90% success rate.
 
@@ -128,6 +128,7 @@ Based on recent benchmark runs across 20 scenarios:
 | **Exa** | 4,753 | **95,065** |
 | **Deepcon** | 2,365 | **47,290** |
 | **NIA** | 1,873 | **37,457** |
+| **NuDox** | 1,635 | **6,541** (4 scenarios only, not 20 — not directly comparable to the totals above) |
 
 **Key Finding**: More tokens doesn't guarantee better accuracy. Deepcon achieves 90% success with only 2,365 avg tokens, while Context7 provides 5,626 tokens but achieves 65% success.
 
@@ -137,75 +138,107 @@ Based on recent benchmark runs across 20 scenarios:
 
 The efficiency chart above shows the relationship between accuracy and token usage. Deepcon stands out in the ideal quadrant (high accuracy, low tokens), demonstrating superior context quality and efficiency.
 
-### NuDox: Config Added, Not Yet Scored
+### NuDox Results
 
-A `nudox` config (`configs/nudox.json`) and harness support for it were added
-on the `add-nudox-config` branch, but no pass-rate number is reported here —
-two build-environment gaps in the local NuDox instance used to test this
-made every scenario unscorable, and reporting a number anyway (0/20 or
-otherwise) would misrepresent a build limitation as a NuDox capability
-finding. Both are documented in detail so the run can be repeated once
-they're resolved.
+A `nudox` config (`configs/nudox.json`) and harness support for it were
+added on the `add-nudox-config` branch. Real, judged numbers exist for the
+`openrouter-sdk` family (4/20 scenarios); the other 16 are N/A for a
+documented, pre-existing build reason, not a design failure. Below is the
+result, why it landed where it did, and the investigation that got there
+(including two dead-end theories that turned out to be red herrings).
 
-**What was built (harness changes, working):**
+**Result: 0/4 pass on `openrouter-sdk`, 16/20 N/A.**
+
+| Scenario | Score | Completeness | Relevance | Consensus |
+|---|---|---|---|---|
+| auto-router-stream | 2/5 | ✗ (0/3) | ✓ (3/3) | Yes |
+| models-and-providers | 2/5 | ✗ (0/3) | ✓ (3/3) | Yes |
+| structured-tools | 2/5 (2,2,1) | ✗ (0/3) | ✗ (1/3) | No |
+| usage-and-keys | 2/5 | ✗ (0/3) | ✓ (2/3) | No |
+
+Real single-call `search` calls against a fully-indexed, embeddings-warm
+`openrouter-sdk@1.0.9` (1,640 symbols), judged by GPT-5, Grok-4.3, and
+Deepseek-v3.2 in agreement more often than not. Avg 1,635 tokens/scenario,
+6,541 total across the 4 scenarios (see token table above — not directly
+comparable to the 20-scenario totals for other configs).
+
+**Why it failed, per the judges (consistent across all 4 scenarios and
+all 3 models):** relevance was mostly fine — `search` reliably found real,
+on-topic symbols from the right package. Completeness was unanimously
+false everywhere. The judges' own reasoning, verbatim across scenarios:
+`search` returned correct function/module names and signatures but *no
+usage examples, no parameter-type detail beyond what's in the signature,
+and no return-type narrative* — e.g. grok-4.3 on `structured-tools`: "the
+retrieved context contains only unrelated functions... no parameter
+signatures, return types, or usage patterns for the required functionality
+can be inferred." This is a single `search` call being judged as if it
+were a documentation page: NuDox's own tool description says `search`
+results are compact — signature-first, with fenced source per hit — and
+its intended follow-up is `read` (full source) or `refs` (usages) on the
+specific hits that matter. Oneshot mode's one-call-per-scenario design
+can't express that follow-up step, so this number reflects `search` used
+alone, not NuDox's intended search→read workflow. That's a structural
+property of this benchmark track, not something specific to how this
+config was wired.
+
+**What was built (harness changes):**
 - Real streamable-HTTP MCP transport (`StreamableHTTPClientTransport`) was
   added to `harness/mcp-client.ts` and `harness/types.ts` — NuDox runs a
   long-lived HTTP server, not stdio like the other configs. This is a real
   transport implementation, not a stdio→HTTP shim.
 - `harness/oneshot-runner.ts` got a new `MCP_MAPPINGS['nudox']` entry
-  calling NuDox's `search` tool.
-- Verified mechanically: with the HTTP transport wired up and
-  `openrouter-sdk@1.0.9` pre-indexed into NuDox (1,640 symbols), a live
-  single-scenario run (`openrouter-sdk:auto-router-stream`, oneshot mode)
-  connected, called `search`, and got a real (non-error) response back —
-  the transport and tool-call plumbing work end-to-end.
+  calling NuDox's `search` tool with the scenario's natural-language prompt
+  (same shape every other config's tool call gets).
 
-**Gap 1 — Python producer not registered (blocks 16/20 scenarios).**
-Re-verified live in this session: `index` on `pkg:pypi/six@1.16.0` fails
-with *"this build has no Python producer registered, so it cannot be
-turned into documentation."* `agno`, `autogen`, `langgraph`, and
-`openai-agents` are all pypi packages, so those 16 scenarios can't be
-indexed into NuDox at all in this build — a known, pre-existing
-environment gap, not a NuDox design limitation.
+**Gap 1 — Python producer not registered (blocks 16/20 scenarios, still
+open).** Re-verified live: `index` on `pkg:pypi/six@1.16.0` fails with
+*"this build has no Python producer registered, so it cannot be turned
+into documentation."* `agno`, `autogen`, `langgraph`, and `openai-agents`
+are all pypi packages, so those 16 scenarios can't be indexed into NuDox
+at all in this build — a known, pre-existing environment gap, not a NuDox
+design limitation.
 
-**Gap 2 — semantic search index stuck "building" (blocks the remaining
-4/20).** The `openrouter-sdk` family is npm/TypeScript, so it doesn't hit
-Gap 1 — it was successfully pre-indexed. But NuDox's `search` tool matches
-by exact/prefix symbol name; it explicitly documents itself as "not
-full-text over documentation," with a semantic ranker meant to bridge
-natural-language queries to symbols. In this session, that semantic ranker
-never left `~sem:building(0/1)`, minutes after indexing and across repeated
-retries. Concretely:
-- `search(query: "stream", packages: ["npm:openrouter-sdk"])` → 10 correct
-  hits (`streamChatCompletions` across every provider).
-- `search(query: "streaming model routing", ...)` → 0 hits.
-- `search(query: <the full scenario prompt, same shape every other config
-  gets>, ...)` → 0 hits.
+**Resolved — semantic search just needed time, not a build fix.** NuDox's
+`search` matches by exact/prefix symbol name by default; a semantic ranker
+bridges natural-language queries to symbols but has to finish building
+embeddings first. Immediately after indexing, `search` on the full
+natural-language scenario prompt returned zero hits with a
+`~sem:building(0/1)` marker, which read at first like a stuck/broken
+component — reproduced twice, including after evicting and re-indexing the
+package (that eviction was a local NuDox restart, not concurrent load, per
+the person running this). Polling every 30s, the marker cleared and the
+identical full-prompt query returned 50 well-matched hits
+(`createChatCompletionStream`, `ChatAgent`, `llmRouter`,
+`mapToOpenRouterModel` across every provider) — for a 1,640-symbol
+package, embedding generation just takes real wall-clock time.
+**Operational takeaway, not a caveat about NuDox itself:** pre-index, then
+wait for semantic embeddings to finish before scoring, not just for the
+`index` call to return.
 
-Reproduced twice, on two separate indexing passes in two separate sessions
-(minutes apart, same pattern both times: `~sem:building(0/1)` immediately
-after indexing, prefix queries work, natural-language queries return
-nothing). Between the two passes the first indexed copy of
-`npm:openrouter-sdk` had also been evicted — `packages` came back with
-`zod`/`jwt`/`errors` loaded instead — meaning this local NuDox instance is
-shared with other concurrent activity on the machine and its index isn't
-guaranteed to persist between pre-indexing and a scored run. Any future
-attempt should use a dedicated NuDox instance, or re-index and score in
-the same tight window.
+**Dead end — OpenRouter judge infrastructure, not NuDox (fixed).** The
+first attempt to run all 4 scenarios with real judges failed on two
+issues that would break scoring for *any* config in this repo, not just
+NuDox: `x-ai/grok-4` is deprecated on OpenRouter (404; OpenRouter's own
+error pointed to `x-ai/grok-4.3` as the replacement), and the
+`OPENROUTER_API_KEY` in use was on the free tier (~$0.005 lifetime usage),
+which 402'd on GPT-5's ~8k-token judge-call ceiling. Both fixed:
+`harness/evaluator.ts`'s `DEFAULT_EVALUATION_MODELS` and
+`.env.example`'s `EVALUATOR_MODELS` example now say `grok-4.3`, and a
+small credits top-up (real cost is roughly $0.09/call worst-case, ~$2 for
+all 20 scenarios at GPT-5's $1.25/M input, $10/M output pricing) cleared
+the free-tier gate. The results table above is from the re-run after both
+fixes.
 
-The oneshot harness sends every config the same thing: the full
-natural-language `scenario.agent_prompt` as the query. That's exactly the
-shape Context7/NIA/Deepcon are built for and exactly the shape NuDox's
-symbol matcher isn't — and the semantic component that's supposed to close
-that gap wasn't initialized in this build/session. Running the batch as-is
-would score NuDox on a component that wasn't available, not on retrieval
-quality, so no per-scenario Completeness/Relevance/Overall/Confidence
-numbers are reported for the `openrouter-sdk` family either.
+Also worth noting: the evaluator currently requires all 3 judges to
+succeed per scenario, with no partial-majority fallback — one judge model
+failing (as grok-4 did) kills evaluation for that scenario entirely, for
+every config. That's a separate, pre-existing harness fragility, unrelated
+to this work, worth a follow-up issue.
 
-**To re-run once these are resolved:** `npx tsx harness/cli.ts --package
-<name> --mode oneshot --config nudox`, after pre-indexing the target
-package(s) into NuDox and setting `NUDOX_URL`/`NUDOX_TOKEN` fresh from the
-local NuDox instance (see `.env.example`).
+**To re-run:** `npx tsx harness/cli.ts --package openrouter-sdk --mode
+oneshot --config nudox`, after pre-indexing `openrouter-sdk` into NuDox
+and waiting for its semantic index to finish, with
+`NUDOX_URL`/`NUDOX_TOKEN`/`OPENROUTER_API_KEY` set (see `.env.example`).
 
 **Graphify.** `yasinyaman/graphify-mcp` was deliberately left out of this
 pass, not overlooked — it has no package/dependency indexing (local-repo

@@ -39,7 +39,7 @@ export interface EvaluationResult {
 const DEFAULT_EVALUATION_MODELS = [
   'openai/gpt-5',
   'deepseek/deepseek-v3.2-exp',
-  'x-ai/grok-4'
+  'x-ai/grok-4.3'
 ];
 
 /**
