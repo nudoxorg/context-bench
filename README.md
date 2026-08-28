@@ -182,6 +182,17 @@ retries. Concretely:
 - `search(query: <the full scenario prompt, same shape every other config
   gets>, ...)` → 0 hits.
 
+Reproduced twice, on two separate indexing passes in two separate sessions
+(minutes apart, same pattern both times: `~sem:building(0/1)` immediately
+after indexing, prefix queries work, natural-language queries return
+nothing). Between the two passes the first indexed copy of
+`npm:openrouter-sdk` had also been evicted — `packages` came back with
+`zod`/`jwt`/`errors` loaded instead — meaning this local NuDox instance is
+shared with other concurrent activity on the machine and its index isn't
+guaranteed to persist between pre-indexing and a scored run. Any future
+attempt should use a dedicated NuDox instance, or re-index and score in
+the same tight window.
+
 The oneshot harness sends every config the same thing: the full
 natural-language `scenario.agent_prompt` as the query. That's exactly the
 shape Context7/NIA/Deepcon are built for and exactly the shape NuDox's
